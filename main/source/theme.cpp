@@ -112,6 +112,37 @@ static int lua_Theme_setWiiLoadingScreen(lua_State* L) {
     return 0;
 }
 
+static const char* const gcLandingKey = "GameCube landing page";
+static const char* const wiiLandingKey = "Wii landing page";
+
+static int lua_Theme_getGameLandingPages(lua_State* L) {
+    if (lua_gettop(L) != 0)
+        return luaL_error(L, "wrong number of arguments");
+
+    for (const char* key : {gcLandingKey, wiiLandingKey}) {
+        int enabled = 1;
+        mainConfig.getValue(key, &enabled);
+        lua_pushboolean(L, enabled != 0);
+    }
+    return 2;
+}
+
+static int lua_Theme_setGameLandingPages(lua_State* L) {
+    if (lua_gettop(L) != 2)
+        return luaL_error(L, "wrong number of arguments");
+    luaL_checktype(L, 1, LUA_TBOOLEAN);
+    luaL_checktype(L, 2, LUA_TBOOLEAN);
+
+    Config updated = mainConfig;
+    updated.setValue(gcLandingKey, lua_toboolean(L, 1));
+    updated.setValue(wiiLandingKey, lua_toboolean(L, 2));
+    bool saved = updated.save(MAINCONFIG_PATH);
+    if (saved)
+        mainConfig = std::move(updated);
+    lua_pushboolean(L, saved);
+    return 1;
+}
+
 static int lua_Theme_setTheme(lua_State* L) {
     int argc = lua_gettop(L);
     if (argc != 1) {
@@ -187,6 +218,8 @@ static const luaL_Reg Theme_functions[] = {
     {"getLoadedTheme", lua_Theme_getLoadedTheme},
     {"getWiiLoadingScreen", lua_Theme_getWiiLoadingScreen},
     {"setWiiLoadingScreen", lua_Theme_setWiiLoadingScreen},
+    {"getGameLandingPages", lua_Theme_getGameLandingPages},
+    {"setGameLandingPages", lua_Theme_setGameLandingPages},
     {"setTheme", lua_Theme_setTheme},
     {"getBackgrounds", lua_Theme_getBackgrounds},
     {"getLoadedBackground", lua_Theme_getLoadedBackground},

@@ -80,13 +80,17 @@ function MenuSystem:finish()
     Gfx.popMatrix()
 end
 
-function MenuSystem:printLine(str, sel)
+function MenuSystem:printLine(str, sel, disabled)
     local oldAlignment = Gfx.getFontVerticalAlignment(self.font)
     local strWidth = Gfx.getTextWidth(self.font, str)
     Gfx.setFontVerticalAlignment(self.font, Gfx.CENTER_ALIGN)
     local oldColor = Gfx.getFontColor(self.font)
     if self.lineI == sel then
         self.selLineY = self.lineY
+    end
+    if disabled then
+        Gfx.setFontColor(self.font, Gfx.RGBA8(0x86, 0x86, 0x86, 0xFF))
+    elseif self.lineI == sel then
         Gfx.setFontColor(self.font, Gfx.RGBA8(0xFF, 0xFF, 0xFF, 0xFF))
     else
         Gfx.setFontColor(self.font, Gfx.RGBA8(0xA0, 0xA0, 0xA0, 0xFF))
@@ -253,12 +257,21 @@ function MenuSystem:getEntryValue(id)
     end
 end
 
+function MenuSystem:setEntryDisabled(id, disabled, hint)
+    local entry = self.entries[self.entriesIndex[id]]
+    entry.disabled = disabled
+    entry.disabledHint = hint
+end
+
 function MenuSystem:printMenu(onFocus)
     self:start(onFocus)
     for i = 1, #self.entries do
-        self:printLine(self.entries[i].id, self.selLine)
-        if #self.entries[i].optionsValue > 0 then
-            self:printLineValue(self.entries[i].optionsName[self.entries[i].curOptionIndex], showChanges and (self.entries[i].curOptionIndex ~= self.entries[i].setOptionIndex))
+        local entry = self.entries[i]
+        self:printLine(entry.id, self.selLine, entry.disabled)
+        if entry.disabled and entry.disabledHint and onFocus and i == self.selLine then
+            self:printLineValue(entry.disabledHint, false)
+        elseif #entry.optionsValue > 0 then
+            self:printLineValue(entry.optionsName[entry.curOptionIndex], showChanges and (entry.curOptionIndex ~= entry.setOptionIndex))
         end
     end
     self:finish()
@@ -278,6 +291,8 @@ function MenuSystem:handleInputs()
     end
 
     self.selLineY = self.selLine * self.lineHeight
+
+    if self.entries[self.selLine].disabled then return end
 
     if down.BUTTON_A and self.entries[self.selLine].selectAction ~= nil then
         self.entries[self.selLine].selectAction(self, self.selLine)

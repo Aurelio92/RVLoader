@@ -2,6 +2,8 @@
 #include <libgui.h>
 #include <unistd.h>
 #include <lua.hpp>
+#include <cerrno>
+#include <cstdio>
 #include <stdexcept>
 #include "titles.h"
 #include "main.h"
@@ -17,6 +19,22 @@
 
 static const char* favoriteConfigKey(TitleType type) {
     return type == GC_GAME ? "GameCube favorite" : "Wii favorite";
+}
+
+static const char* lastPlayedPath(TitleType type) {
+    return type == GC_GAME ? "/rvloader/last-played-gc.txt" : "/rvloader/last-played-wii.txt";
+}
+
+static void saveLastPlayed(TitleType type, const std::string& id) {
+    const char* path = lastPlayedPath(type);
+    FILE* file = fopen(path, "w");
+    if (!file) {
+        printf("Could not open %s for writing\n", path);
+        return;
+    }
+    bool written = (fputs(id.c_str(), file) != EOF);
+    if (fclose(file) != 0 || !written)
+        printf("Could not save %s\n", path);
 }
 
 GuiGamesView::GuiGamesView(TitleType _titlesType) {
@@ -117,6 +135,7 @@ void GuiGamesView::initLUA() {
         {"getGameName", lua_getGameName},
         {"getGamesType", lua_getGamesType},
         {"getFavorites", lua_getFavorites},
+        {"getLastPlayed", lua_getLastPlayed},
         {"bootGame", lua_bootGame},
         {"openGameConfig", lua_openGameConfig},
         {"saveGameConfig", lua_saveGameConfig},
@@ -457,7 +476,7 @@ int GuiGamesView::lua_setCoverSize(lua_State* L) {
 
 int GuiGamesView::lua_drawGameCover(lua_State* L) {
     int argc = lua_gettop(L);
-    if (argc != 3) {
+    if (argc != 3 && argc != 5) {
         return luaL_error(L, "wrong number of arguments");
     }
 
@@ -474,17 +493,14 @@ int GuiGamesView::lua_drawGameCover(lua_State* L) {
     lua_getfield(L, LUA_REGISTRYINDEX, "coverHeight");
     int* coverHeight = (int*)lua_touserdata(L, -1);
     lua_pop(L, 1);
+    int width = argc == 5 ? luaL_checkinteger(L, 4) : *coverWidth;
+    int height = argc == 5 ? luaL_checkinteger(L, 5) : *coverHeight;
+    if (width <= 0 || height <= 0)
+        return luaL_error(L, "cover dimensions must be positive");
 
     //Get games list
-    lua_getfield(L, LUA_REGISTRYINDEX, "gamesDatabase");
-    GamesDatabase* gamesDatabase = (GamesDatabase*)lua_touserdata(L, -1);
-    lua_pop(L, 1);
     lua_getfield(L, LUA_REGISTRYINDEX, "gamesList");
     std::vector<GameContainer>* gamesList = (std::vector<GameContainer>*)lua_touserdata(L, -1);
-    lua_pop(L, 1);
-
-    lua_getfield(L, LUA_REGISTRYINDEX, "this");
-    GuiGamesView* thisView = (GuiGamesView*)lua_touserdata(L, -1);
     lua_pop(L, 1);
 
     //Draw the cover
@@ -496,43 +512,23 @@ int GuiGamesView::lua_drawGameCover(lua_State* L) {
         Gfx::getCurMatrix(tempMtx);
 
         //Load the cover if it's inside the screen view
-        if ((tempMtx[0][3] >= -*coverWidth) && (tempMtx[0][3] < getScreenSize().x + *coverWidth)
-            && (tempMtx[1][3] >= -*coverHeight) && (tempMtx[1][3] < getScreenSize().y + *coverHeight)) {
+        if ((tempMtx[0][3] >= -width) && (tempMtx[0][3] < getScreenSize().x + width)
+            && (tempMtx[1][3] >= -height) && (tempMtx[1][3] < getScreenSize().y + height)) {
             if (gc.image == NULL) {
                 if (gc.coverPath.size() > 0)
                     gc.image = new GuiImage(gc.coverPath.c_str());
                 else
                     gc.image = dummyCover;
-                if (gc.image != NULL) {
-                   gc.image->setSize(*coverWidth, *coverHeight);
-                }
             }
         } else {
             if (gc.image != NULL && gc.image != dummyCover)
                 delete gc.image;
             gc.image = NULL;
         }
-        if (gc.image != NULL)
+        if (gc.image != NULL) {
+            gc.image->setSize(width, height);
             gc.image->draw(false);
-
-        //Load the cover if it's inside the screen view
-        // if ((tempMtx[0][3] >= -*coverWidth) && (tempMtx[0][3] < getScreenSize().x + *coverWidth)
-        //     && (tempMtx[1][3] >= -*coverHeight) && (tempMtx[1][3] < getScreenSize().y + *coverHeight)) {
-        //     if (gc.image == NULL) {
-        //         if (gc.coverPath.size() > 0) {
-        //             gc.image = new GuiImage(gc.coverPath.c_str());
-        //             gc.image->setSize(*coverWidth, *coverHeight);
-        //         } else {
-        //             gc.image = NULL;
-        //         }
-        //     }
-        // } else {
-        //     if (gc.image != NULL)
-        //         delete gc.image;
-        //     gc.image = NULL;
-        // }
-        // if (gc.image != NULL)
-        //     gc.image->draw(false);
+        }
 
         Gfx::popMatrix();
     } catch (std::out_of_range& e) {
@@ -704,6 +700,42 @@ int GuiGamesView::lua_getFavorites(lua_State* L) {
             lua_rawseti(L, -2, i);
         }
     }
+    lua_newtable(L);
+    for (size_t i = 0; i < gamesList->size(); ++i) {
+        lua_pushstring(L, (*gamesList)[i].gameIDString.c_str());
+        lua_rawseti(L, -2, i);
+    }
+    return 2;
+}
+
+int GuiGamesView::lua_getLastPlayed(lua_State* L) {
+    if (lua_gettop(L) != 0)
+        return luaL_error(L, "wrong number of arguments");
+
+    lua_getfield(L, LUA_REGISTRYINDEX, "this");
+    GuiGamesView* thisView = (GuiGamesView*)lua_touserdata(L, -1);
+    lua_pop(L, 1);
+    if (thisView->titlesType != GC_GAME && thisView->titlesType != WII_GAME)
+        return luaL_error(L, "Last played is only supported for GameCube and Wii games");
+
+    const char* path = lastPlayedPath(thisView->titlesType);
+    char id[7];
+    FILE* file = fopen(path, "r");
+    if (!file) {
+        if (errno != ENOENT)
+            printf("Could not open %s for reading\n", path);
+        return 0;
+    }
+    size_t size = fread(id, 1, sizeof(id), file);
+    bool read = !ferror(file);
+    if (fclose(file) != 0 || !read) {
+        printf("Could not read %s\n", path);
+        return 0;
+    }
+    if (size != 6)
+        return 0;
+
+    lua_pushlstring(L, id, size);
     return 1;
 }
 
@@ -805,6 +837,7 @@ int GuiGamesView::lua_bootGame(lua_State* L) {
 
             strcpy(cfg.GamePath, gc.path.c_str());
 
+            saveLastPlayed(WII_GAME, gc.gameIDString);
             bootWiiGame(cfg, gc.gameID, gc.gameIDString, cheats, forceReinstall);
         } else if (thisView->titlesType == GC_GAME) {
             int tempVal;
@@ -888,6 +921,7 @@ int GuiGamesView::lua_bootGame(lua_State* L) {
 
             strcpy(cfg.GamePath, gc.path.c_str());
             cfg.GameID = gc.gameID;
+            saveLastPlayed(GC_GAME, gc.gameIDString);
             bootGCGame(cfg);
         } else if (thisView->titlesType == WII_VC) {
             int tempVal;

@@ -131,8 +131,10 @@ void GamesDatabase::scanGames() {
     std::vector<GameContainer> newGames;
     std::vector<std::string> verifiedPaths;
 
-    //Return if the scan path does not exist or is not a directory
+    //An absent library must not expose stale cached titles after the scan.
     if (!std::filesystem::exists(scanPath) || !std::filesystem::is_directory(scanPath)) {
+        std::lock_guard<RVLMutex> lock(dbMutex);
+        games.clear();
         return;
     }
 
