@@ -21,8 +21,8 @@ class Config {
 
     public:
         void open(const char* filepath);
-        void save(const char* filepath);
-        void save();
+        bool save(const char* filepath);
+        bool save();
         void close();
 
         bool getValue(const char* key, std::string* val);

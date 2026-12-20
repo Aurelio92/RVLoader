@@ -55,10 +55,10 @@ void Config::open(const char* filepath) {
     }
 }
 
-void Config::save(const char* filepath) {
+bool Config::save(const char* filepath) {
     FILE* fp = fopen(filepath, "w");
     if (!fp)
-        return;
+        return false;
 
     for (auto& val : stringEntries)
         fprintf(fp, "%s = \"%s\"\n", val.first.c_str(), val.second.c_str());
@@ -69,11 +69,12 @@ void Config::save(const char* filepath) {
     for (auto& val : doubleEntries)
         fprintf(fp, "%s = %lf\n", val.first.c_str(), val.second);
 
-    fclose(fp);
+    bool written = !ferror(fp);
+    return fclose(fp) == 0 && written;
 }
 
-void Config::save() {
-    save(lastPath.c_str());
+bool Config::save() {
+    return save(lastPath.c_str());
 }
 
 void Config::close() {

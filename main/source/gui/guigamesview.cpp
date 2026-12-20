@@ -15,6 +15,10 @@
 #include "mx.h"
 #include "wifi.h"
 
+static const char* favoriteConfigKey(TitleType type) {
+    return type == GC_GAME ? "GameCube favorite" : "Wii favorite";
+}
+
 GuiGamesView::GuiGamesView(TitleType _titlesType) {
     //Set default cover size
     coverWidth = 160;
@@ -30,6 +34,18 @@ GuiGamesView::GuiGamesView(TitleType _titlesType) {
 
 GuiGamesView::~GuiGamesView() {
     lua_close(L);
+}
+
+void GuiGamesView::onActiveEvent() {
+    GuiLuaElement::onActiveEvent();
+    lua_getglobal(L, "onGamesPageLoaded");
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    if (int err = lua_pcall(L, 0, 0, 0)) {
+        systemError("LUA error! onGamesPageLoaded()", "Error %d %s", err, lua_tostring(L, -1));
+    }
 }
 
 void GuiGamesView::initLUA() {
@@ -100,6 +116,7 @@ void GuiGamesView::initLUA() {
         {"getGamesCount", lua_getGamesCount},
         {"getGameName", lua_getGameName},
         {"getGamesType", lua_getGamesType},
+        {"getFavorites", lua_getFavorites},
         {"bootGame", lua_bootGame},
         {"openGameConfig", lua_openGameConfig},
         {"saveGameConfig", lua_saveGameConfig},
@@ -127,6 +144,10 @@ void GuiGamesView::initLUA() {
     };
     lua_newtable(L); //GamesView
     luaL_setfuncs(L, GuiGamesView_functions, 0);
+    if (titlesType == GC_GAME || titlesType == WII_GAME) {
+        lua_pushstring(L, favoriteConfigKey(titlesType));
+        lua_setfield(L, -2, "favoriteConfigKey");
+    }
 
     //Create GamesView.gameType table
     lua_pushstring(L, "gameType");
@@ -658,6 +679,34 @@ int GuiGamesView::lua_getGamesType(lua_State* L) {
     return 1;
 }
 
+int GuiGamesView::lua_getFavorites(lua_State* L) {
+    if (lua_gettop(L) != 0) {
+        return luaL_error(L, "wrong number of arguments");
+    }
+
+    lua_getfield(L, LUA_REGISTRYINDEX, "this");
+    GuiGamesView* thisView = (GuiGamesView*)lua_touserdata(L, -1);
+    lua_pop(L, 1);
+    if (thisView->titlesType != GC_GAME && thisView->titlesType != WII_GAME) {
+        return luaL_error(L, "Favorites are only supported for GameCube and Wii games");
+    }
+
+    lua_getfield(L, LUA_REGISTRYINDEX, "gamesList");
+    const auto* gamesList = static_cast<const std::vector<GameContainer>*>(lua_touserdata(L, -1));
+    lua_pop(L, 1);
+    lua_newtable(L);
+    for (size_t i = 0; i < gamesList->size(); ++i) {
+        Config config;
+        config.open((*gamesList)[i].confPath.c_str());
+        int favorite;
+        if (config.getValue(favoriteConfigKey(thisView->titlesType), &favorite) && favorite == 1) {
+            lua_pushboolean(L, true);
+            lua_rawseti(L, -2, i);
+        }
+    }
+    return 1;
+}
+
 int GuiGamesView::lua_bootGame(lua_State* L) {
     int argc = lua_gettop(L);
     bool forceReinstall = false;
@@ -1013,9 +1062,8 @@ int GuiGamesView::lua_saveGameConfig(lua_State* L) {
 
 
     //Save config
-    thisView->gameConfig.save();
-
-    return 0;
+    lua_pushboolean(L, thisView->gameConfig.save());
+    return 1;
 }
 
 int GuiGamesView::lua_setGameConfigValue(lua_State* L) {
