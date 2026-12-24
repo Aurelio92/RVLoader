@@ -211,6 +211,7 @@ class GuiGamesView : public GuiLuaElement {
     public:
         GuiGamesView(TitleType _titlesType);
         ~GuiGamesView();
+        void onActiveEvent() override;
 
         void openGameConfig(u32 idx);
         void openGameGC2WiimoteConfig(u32 idx);
@@ -223,6 +224,8 @@ class GuiGamesView : public GuiLuaElement {
         static int lua_getGamesCount(lua_State* L);
         static int lua_getGameName(lua_State* L);
         static int lua_getGamesType(lua_State* L);
+        static int lua_getFavorites(lua_State* L);
+        static int lua_getLastPlayed(lua_State* L);
         static int lua_bootGame(lua_State* L);
         static int lua_openGameConfig(lua_State* L);
         static int lua_saveGameConfig(lua_State* L);
