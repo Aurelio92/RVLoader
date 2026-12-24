@@ -91,11 +91,17 @@ The UI is pretty simple, though still in development. Basic controls are:
  - `B` (or `1` on a Wiimote) to open the per-game configuration menu
  - `C-Stick` (or `Z+DPad`, or `B+DPad` on Wiimote) to switch between the different game menus (GC, Wii, homebrew, ...). Simply move the C-Stick and a selector wheel will show up. Holding the C-Stick in a position for a couple of seconds will confirm the selection. In case you are using a Wiimote, hold the B button and move the DPad to simulate the C-Stick movements. You can also use the right stick on a Classic Controller or the Nunchuk stick while holding the C button.
 
-In the default theme, the Wii and GameCube sections open on a landing page. **Jump back in!** shows the last game launched in that section, or another available game if there is no match. The six favorite slots show marked games first, then fill empty slots with other games without repeating any title already on the page. Select **View all** on the right to browse the full library. To return to the landing page, leave and reopen the section or select it again with the C-Stick menu wheel.
+### Mazlaks Refresh beta theme
+
+The optional **Mazlaks Refresh beta** theme previews Favorites and last-played landing pages for Wii and GameCube games. The default `main` theme is unchanged. To try the beta, select **Mazlaks Refresh beta** as **Selected theme** under **Settings > Loader**, then select **Save config**. RVLoader restarts with the new theme, and you can switch back the same way. The beta theme reuses the fonts and images from the `main` theme, so keep the `main` theme installed.
+
+In the beta theme, the Wii and GameCube sections open on a landing page. **Jump back in!** shows the last game launched in that section, or another available game if there is no match. The six favorite slots show marked games first, then fill empty slots with other games without repeating any title already on the page. Select **View all** on the right to browse the full library. To return to the landing page, leave and reopen the section or select it again with the C-Stick menu wheel.
 
 Set **Add game to favorites** to **Yes** in a game's configuration menu, then close the menu to save. Each library allows up to six favorites. At the limit, set an existing favorite to **No** before adding another. The selected cover's border changes immediately without moving the cover. In **View all**, favorites sort first when the grid is reopened; the remaining titles keep their usual order.
 
-To skip the landing page, turn off **GameCube landing page** or **Wii landing page** under **Settings > Loader**, then select **Save config**. Both pages are on by default, and disabling one does not remove any favorites.
+To skip a landing page while using the beta theme, turn off **GameCube landing page** or **Wii landing page** under **Settings > Loader**, then select **Save config**. Both pages are on by default, and disabling one does not remove any favorites.
+
+RVLoader records the last launched Wii and GameCube titles regardless of the selected theme, so any theme can build on the same supporting features.
 
 ### Key Combinations
 

@@ -4,100 +4,9 @@ require 'scripts/menuSystem'
 require 'scripts/gc2wiimote'
 require 'scripts/gc+map'
 require 'scripts/topbarcmd'
-local Landing = require 'scripts/gameslanding'
 
 menuSystem = MenuSystem()
 cheatsMenuSystem = MenuSystem()
-
-local favoriteEntry = "Add game to favorites"
-local favoriteConfigKey = GamesView.favoriteConfigKey
-local favorites
-local gameIds
-local favoriteCount = 0
-local favoriteLocked = false
-local configGameIndex
-local gameOrder = {}
-local favoritesOrderDirty = false
-local gameConfigSaveFailed = false
-local showingLanding = false
-local landingTiles = {}
-local landingDirty = true
-local selectedTile
-local selectedTileRow = 0
-local pageEntryPending = false
-
-local function gameIndex(position)
-    return gameOrder[position] or position
-end
-
-local function updateGameCount(count)
-    gamesCount = count
-    if gamesCount <= gamesPerRow then
-        columnsCount = gamesCount
-    elseif gamesCount <= gamesPerPage then
-        columnsCount = gamesPerRow
-    else
-        columnsCount = gamesPerRow + (gamesCount - gamesPerPage + 1) // 2
-    end
-end
-
-local function loadFavoritesOrder()
-    updateGameCount(GamesView.getGamesCount())
-    favorites, gameIds = GamesView.getFavorites()
-    local counted = {}
-    favoriteCount = 0
-    for i = 0, gamesCount - 1 do
-        local id = gameIds and gameIds[i] or i
-        if favorites[i] and not counted[id] then
-            counted[id] = true
-            favoriteCount = favoriteCount + 1
-        end
-    end
-    gameOrder = {}
-    local nextPosition = 0
-    -- Keep database order within both groups without reordering the database itself.
-    for _, favorite in ipairs({true, false}) do
-        for i = 0, gamesCount - 1 do
-            if (favorites[i] == true) == favorite then
-                gameOrder[nextPosition] = i
-                nextPosition = nextPosition + 1
-            end
-        end
-    end
-    selectedGame = 0
-    columnScroll = 0
-    favoritesOrderDirty = false
-end
-
-local function loadLanding()
-    if landingDirty and favorites then
-        landingTiles = Landing.build(gamesCount, gameIds, favorites, GamesView.getLastPlayed())
-        landingDirty = false
-    end
-    selectedTile = landingTiles[Landing.jump] and Landing.jump or Landing.viewAll
-    selectedTileRow = 0
-end
-
-function onGamesPageLoaded()
-    if not favoriteConfigKey then return end
-    if showingGameConfig or showingGameCheats or showingGC2Wiimote or showingGCPMapping then
-        pageEntryPending = true
-        return
-    end
-    pageEntryPending = false
-    if (not favorites or favoritesOrderDirty) and GamesView.hasFinishedScanningGames() then
-        loadFavoritesOrder()
-    end
-    if Theme.getGameLandingPages and GamesView.getLastPlayed then
-        local gcEnabled, wiiEnabled = Theme.getGameLandingPages()
-        if GamesView.getGamesType() == GamesView.gameType.GC_GAME then
-            showingLanding = gcEnabled
-        else
-            showingLanding = wiiEnabled
-        end
-    end
-    if showingLanding then loadLanding() end
-end
 
 function init()
     showingGameConfig = false
@@ -119,9 +28,18 @@ function init()
     gridGapY = 10
     selectedGame = 0
     columnScroll = 0
+    columnsCount = 0
     GamesView.setCoverSize(coverWidth, coverHeight)
 
-    updateGameCount(GamesView.getGamesCount())
+    gamesCount = GamesView.getGamesCount()
+
+    if gamesCount <= gamesPerRow then
+        columnsCount = gamesCount
+    elseif gamesCount <= gamesPerPage then
+        columnsCount = gamesPerRow
+    else
+        columnsCount = gamesPerRow + (gamesCount - gamesPerPage + 1) // 2
+    end
 
     button_a_icon = Gfx.loadImage("assets/button_a.png")
     button_b_icon = Gfx.loadImage("assets/button_b.png")
@@ -134,10 +52,6 @@ function init()
     SETTINGS_WIN_WIDTH = 400
     SETTINGS_WIN_HEIGHT = 300
     SETTINGS_SIDE_MARGIN = 16
-
-    if favoriteConfigKey then
-        menuSystem:addYesNoEntry(favoriteEntry, false, GamesView.config.YES, GamesView.config.NO)
-    end
 
     if GamesView.getGamesType() == GamesView.gameType.GC_GAME then
         menuSystem:addYesNoEntry("Force progressive", false, GamesView.config.YES, GamesView.config.NO)
@@ -326,12 +240,12 @@ end
 
 function activateGC2WMapping(index)
     resetGC2WiimoteConf()
-    GamesView.openGC2WiimoteGameConfig(configGameIndex)
+    GamesView.openGC2WiimoteGameConfig(selectedGame)
     showingGC2Wiimote = true
 end
 
 function activateCheatsConfig(index)
-    gameCheats = GamesView.readGameCheats(configGameIndex)
+    gameCheats = GamesView.readGameCheats(selectedGame)
     cheatsMenuSystem:clearEntries()
     cheatsMenuSystem:reset()
     for i = 1, #gameCheats do
@@ -341,7 +255,31 @@ function activateCheatsConfig(index)
     showingGameCheats = true
 end
 
-local function drawAllGames(onFocus)
+function draw(onFocus)
+    if showingGC2Wiimote then
+        topBarSetText("GC2Wiimote: " .. GamesView.getGameName(selectedGame))
+        drawGC2WiimoteConf()
+        return
+    end
+
+    if showingGCPMapping then
+        topBarSetText("GC+2.0 map: " .. GamesView.getGameName(selectedGame))
+        drawGCPMapConf()
+        return
+    end
+
+    if onFocus then
+        if GamesView.getGamesType() == GamesView.gameType.GC_GAME then
+            topBarSetText("GC games")
+        elseif GamesView.getGamesType() == GamesView.gameType.WII_GAME then
+            topBarSetText("Wii games")
+        elseif GamesView.getGamesType() == GamesView.gameType.WII_VC then
+            topBarSetText("Wii VC")
+        elseif GamesView.getGamesType() == GamesView.gameType.WII_CHANNEL then
+            topBarSetText("Wii channels")
+        end
+    end
+
     Gfx.pushMatrix()
     local rowWidth = gamesPerRow * coverWidth + (gamesPerRow - 1) * gridGapX + 2 * selectorBorder
     local colHeight = 2 * coverHeight + gridGapY + 2 * selectorBorder
@@ -349,15 +287,7 @@ local function drawAllGames(onFocus)
     if onFocus then
         local oldAlignment = Gfx.getFontVerticalAlignment(fonts[20])
         Gfx.setFontVerticalAlignment(fonts[20], Gfx.TOP_ALIGN)
-        local title = GamesView.getGameName(gameIndex(selectedGame))
-        if favoriteConfigKey and not favorites then
-            title = "Scanning games..."
-        elseif gameConfigSaveFailed then
-            title = "Could not save game settings"
-        elseif favoriteConfigKey and gamesCount == 0 then
-            title = "No titles present"
-        end
-        Gfx.print(fonts[20], 0, 0, title)
+        Gfx.print(fonts[20], 0, 0, GamesView.getGameName(selectedGame))
         Gfx.setFontVerticalAlignment(fonts[20], oldAlignment)
     end
     Gfx.translate(0, 28)
@@ -375,43 +305,30 @@ local function drawAllGames(onFocus)
             y = ((i - gamesPerPage) % 2) * (coverHeight + gridGapY)
         end
 
-        local index = gameIndex(i)
         if i == selectedGame and onFocus then
-            local color = Gfx.RGBA8(0x25, 0xcb, 0xf9, 0xff)
-            if favorites and favorites[index] then
-                color = Gfx.RGBA8(0x78, 0x51, 0xa9, 0xff)
-            end
-            Gfx.drawRectangle(x - selectorBorder, y - selectorBorder, coverWidth + 2 * selectorBorder, coverHeight + 2 * selectorBorder, color)
+            Gfx.drawRectangle(x - selectorBorder, y - selectorBorder, coverWidth + 2 * selectorBorder, coverHeight + 2 * selectorBorder, Gfx.RGBA8(0x25, 0xcb, 0xf9, 0xff))
         end
 
-        GamesView.drawGameCover(x, y, index)
+        GamesView.drawGameCover(x, y, i)
     end
     Gfx.popScissorBox()
     Gfx.popMatrix()
-end
 
-local function drawGameControls(onFocus, landingMargin)
-    local dims = getDimensions()
-    local margin = landingMargin or SETTINGS_SIDE_MARGIN
-    local right = dims[1] - margin - (landingMargin or 0)
     Gfx.pushMatrix()
-    Gfx.translate(margin, dims[2] - 32 - SETTINGS_SIDE_MARGIN)
-    Gfx.pushScissorBox(right, 32)
+    Gfx.translate(SETTINGS_SIDE_MARGIN, getDimensions()[2] - 32 - SETTINGS_SIDE_MARGIN)
+    Gfx.pushScissorBox(getDimensions()[1] - SETTINGS_SIDE_MARGIN, 32)
     local oldAlignment = Gfx.getFontVerticalAlignment(fonts[SETTING_FONT_SIZE])
     Gfx.setFontVerticalAlignment(fonts[SETTING_FONT_SIZE], Gfx.CENTER_ALIGN)
     local tempX = 0
     Gfx.drawImage(button_a_icon, tempX, 0)
     tempX = tempX + 40
-    local viewAll = showingLanding and selectedTile == Landing.viewAll
-    tempX = tempX + Gfx.print(fonts[SETTING_FONT_SIZE], tempX, SETTING_EL_HEIGHT / 2, viewAll and "View all" or "Boot game")
+    tempX = tempX + Gfx.print(fonts[SETTING_FONT_SIZE], tempX, SETTING_EL_HEIGHT / 2, "Boot game")
     tempX = tempX + 16
 
-    if not viewAll then
-        Gfx.drawImage(button_b_icon, tempX, 0)
-        tempX = tempX + 40
-        tempX = tempX + Gfx.print(fonts[SETTING_FONT_SIZE], tempX, SETTING_EL_HEIGHT / 2, "Configure game")
-        tempX = tempX + 16
-    end
+    Gfx.drawImage(button_b_icon, tempX, 0)
+    tempX = tempX + 40
+    tempX = tempX + Gfx.print(fonts[SETTING_FONT_SIZE], tempX, SETTING_EL_HEIGHT / 2, "Configure game")
+    tempX = tempX + 16
 
     if GamesView.getGamesType() == GamesView.gameType.WII_CHANNEL or GamesView.getGamesType() == GamesView.gameType.WII_VC then
         Gfx.drawImage(button_y_icon, tempX, 0)
@@ -420,60 +337,9 @@ local function drawGameControls(onFocus, landingMargin)
         tempX = tempX + 16
     end
 
-    if showingLanding and onFocus then
-        local index = landingTiles[selectedTile]
-        local label = gameConfigSaveFailed and "Could not save game settings"
-            or (index and GamesView.getGameName(index))
-        if label and tempX < right then
-            Gfx.translate(tempX, 0)
-            Gfx.pushScissorBox(right - tempX, 32)
-            local font = fonts[SETTING_FONT_SIZE]
-            local x = math.max(0, right - tempX - Gfx.getTextWidth(font, label))
-            Gfx.print(font, x, SETTING_EL_HEIGHT / 2, label)
-            Gfx.popScissorBox()
-        end
-    end
-
     Gfx.setFontVerticalAlignment(fonts[SETTING_FONT_SIZE], oldAlignment)
     Gfx.popScissorBox()
     Gfx.popMatrix()
-end
-
-function draw(onFocus)
-    if showingGC2Wiimote then
-        topBarSetText("GC2Wiimote: " .. GamesView.getGameName(configGameIndex))
-        drawGC2WiimoteConf()
-        return
-    end
-
-    if showingGCPMapping then
-        topBarSetText("GC+2.0 map: " .. GamesView.getGameName(configGameIndex))
-        drawGCPMapConf()
-        return
-    end
-
-    if onFocus then
-        if GamesView.getGamesType() == GamesView.gameType.GC_GAME then
-            topBarSetText("GC games")
-        elseif GamesView.getGamesType() == GamesView.gameType.WII_GAME then
-            topBarSetText("Wii games")
-        elseif GamesView.getGamesType() == GamesView.gameType.WII_VC then
-            topBarSetText("Wii VC")
-        elseif GamesView.getGamesType() == GamesView.gameType.WII_CHANNEL then
-            topBarSetText("Wii channels")
-        end
-    end
-
-    local landingMargin
-    if showingLanding then
-        local dims = getDimensions()
-        landingMargin = 12 + math.ceil(Gfx.getTextWidth(fonts[20], "B"))
-        Landing.draw(Landing.layout(dims[1], dims[2], landingMargin), fonts[20], fonts[16], landingTiles, favorites, selectedTile,
-            onFocus, not favorites)
-    else
-        drawAllGames(onFocus)
-    end
-    if not showingLanding or favorites then drawGameControls(onFocus, landingMargin) end
 
     if showingGameCheats then
         drawGameCheats(onFocus)
@@ -482,43 +348,16 @@ function draw(onFocus)
     end
 end
 
-local function handleGameActions(index, down)
-    if down.BUTTON_A then
-        landingDirty = true
-        GamesView.bootGame(index)
-    end
-
-    if down.BUTTON_Y and (GamesView.getGamesType() == GamesView.gameType.WII_CHANNEL or GamesView.getGamesType() == GamesView.gameType.WII_VC) then
-        GamesView.bootGame(index, true)
-    end
-
-    if down.BUTTON_B and (not favoriteConfigKey or favorites) then
-        gameConfigSaveFailed = false
-        configGameIndex = index
-        GamesView.openGameConfig(index)
-        local configOptions = menuSystem:getEntriesWithOptions()
-        for i = 1, #configOptions do
-            local entry = configOptions[i]
-            if entry == favoriteEntry then
-                favoriteLocked = not favorites[index] and favoriteCount >= Landing.maxFavorites
-                menuSystem:setEntryDisabled(entry, favoriteLocked, "Max " .. Landing.maxFavorites .. " favorites.")
-                menuSystem:setEntryValue(entry, favorites[index] and GamesView.config.YES or GamesView.config.NO)
-            else
-                menuSystem:setEntryValue(entry, GamesView.getGameConfigValue(entry))
-            end
-        end
-        menuSystem:reset()
-        showingGameConfig = true
-    end
-end
-
 function handleInputs(onFocus)
-    if not favorites and GamesView.hasFinishedScanningGames() then
-        if favoriteConfigKey then
-            loadFavoritesOrder()
-            if showingLanding then loadLanding() end
+    if GamesView.hasFinishedScanningGames() then
+        gamesCount = GamesView.getGamesCount()
+
+        if gamesCount <= gamesPerRow then
+            columnsCount = gamesCount
+        elseif gamesCount <= gamesPerPage then
+            columnsCount = gamesPerRow
         else
-            updateGameCount(GamesView.getGamesCount())
+            columnsCount = gamesPerRow + (gamesCount - gamesPerPage + 1) // 2
         end
     end
     
@@ -544,24 +383,7 @@ function handleInputs(onFocus)
             return
         end
 
-        if pageEntryPending then onGamesPageLoaded() end
         local down = Pad.gendown(0)
-        if showingLanding then
-            if not favorites then return end
-            selectedTile, selectedTileRow = Landing.move(landingTiles, selectedTile, down, selectedTileRow)
-            if selectedTile == Landing.viewAll then
-                if down.BUTTON_A then
-                    if favoritesOrderDirty then loadFavoritesOrder() end
-                    selectedGame = 0
-                    columnScroll = 0
-                    showingLanding = false
-                    gameConfigSaveFailed = false
-                end
-            else
-                handleGameActions(landingTiles[selectedTile], down)
-            end
-            return
-        end
         local curColumn = 0
         local curRow = 0
 
@@ -632,7 +454,26 @@ function handleInputs(onFocus)
         end
 
         if gamesCount > 0 then
-            handleGameActions(gameIndex(selectedGame), down)
+            --Boot game if requested
+            if down.BUTTON_A then
+                GamesView.bootGame(selectedGame)
+            end
+
+            if down.BUTTON_Y and (GamesView.getGamesType() == GamesView.gameType.WII_CHANNEL or GamesView.getGamesType() == GamesView.gameType.WII_VC) then
+                GamesView.bootGame(selectedGame, true)
+            end
+
+            --Show game config if requested
+            if down.BUTTON_B then
+                GamesView.openGameConfig(selectedGame)
+                configOptions = menuSystem:getEntriesWithOptions()
+                for i = 1, #configOptions do
+                    menuSystem:setEntryValue(configOptions[i], GamesView.getGameConfigValue(configOptions[i]))
+                end
+                menuSystem:reset()
+                showingGameConfig = true
+                return
+            end
         end
     end
 end
@@ -653,6 +494,7 @@ function drawGameConfig(onFocus)
     Gfx.drawRectangle(0, 0, SETTINGS_WIN_WIDTH, SETTINGS_WIN_HEIGHT, Gfx.RGBA8(0x2D, 0x2D, 0x2D, 0xB0))
 
     menuSystem:printMenu(onFocus)
+
     Gfx.popScissorBox()
     Gfx.popScissorBox()
     Gfx.popMatrix()
@@ -662,34 +504,11 @@ function handleGameConfig()
     local down = Pad.gendown(0)
 
     if down.BUTTON_B then
-        local favoriteChanged = false
-        local index = configGameIndex
-        local configOptions = menuSystem:getEntriesWithOptions()
+        configOptions = menuSystem:getEntriesWithOptions()
         for i = 1, #configOptions do
-            local entry = configOptions[i]
-            local value = menuSystem:getEntryValue(entry)
-            if entry == favoriteEntry then
-                favoriteChanged = not favoriteLocked and (value == GamesView.config.YES) ~= (favorites[index] == true)
-                if favoriteChanged then
-                    GamesView.setGameConfigValue(favoriteConfigKey, value)
-                end
-            else
-                GamesView.setGameConfigValue(entry, value)
-            end
+            GamesView.setGameConfigValue(configOptions[i], menuSystem:getEntryValue(configOptions[i]))
         end
-        gameConfigSaveFailed = not GamesView.saveGameConfig()
-        if not gameConfigSaveFailed and favoriteChanged then
-            local isFavorite = menuSystem:getEntryValue(favoriteEntry) == GamesView.config.YES
-            favoriteCount = favoriteCount + (isFavorite and 1 or -1)
-            favorites[index] = isFavorite
-            if gameIds then
-                for i = 0, gamesCount - 1 do
-                    if gameIds[i] == gameIds[index] then favorites[i] = isFavorite end
-                end
-            end
-            favoritesOrderDirty = true
-            landingDirty = true
-        end
+        GamesView.saveGameConfig()
         showingGameConfig = false
         return
     end

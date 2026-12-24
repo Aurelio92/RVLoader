@@ -174,8 +174,12 @@ function handleInputs(onFocus)
             stateTimer = Time.getms()
             curSelection = math.floor(modAngle((myAtan2(cy, cx) + angleOffset)) / angleStep)
         end
-    elseif state == states.selectionMade and (Time.getms() - stateTimer) >= timeout then
-        state = states.waitForRelease
+    elseif state == states.selectionMade then
+        if (Time.getms() - stateTimer) >= timeout then
+            stateTimer = Time.getms()
+            state = states.waitForRelease
+        end
+    elseif state == states.waitForRelease then
         if curSelection == 0 then
             Gui.switchToElement("WiiGamesView")
         elseif curSelection == 1 then
@@ -191,8 +195,9 @@ function handleInputs(onFocus)
         elseif curSelection == 7 then
             Gui.switchToElement("VCGamesView")
         end
-    elseif state == states.waitForRelease and stickRadius < stickHiLoThreshold then
-        state = states.idle
+        if stickRadius < stickHiLoThreshold then
+            state = states.idle
+        end
     end
 end
 

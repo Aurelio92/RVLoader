@@ -1,5 +1,5 @@
 -- Run from the repository root with Lua 5.4.
-package.path = "driveRoot/rvloader/themes/main/?.lua;" .. package.path
+package.path = "driveRoot/rvloader/themes/Mazlaks Refresh beta/?.lua;" .. package.path
 local Landing = require 'scripts/gameslanding'
 
 local function checkTiles(actual, expected)
